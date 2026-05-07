@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Upload to AutoScan</title>
+  <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+  <style>
+    body {
+      background: url("/static/img/BGUpload01.png") no-repeat center center fixed;
+      background-size: cover;
+    }
+    .drop-zone {
+      border: 2px dashed #aaa;
+      padding: 40px;
+      text-align: center;
+      background-color: #fafafa;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: border-color 0.3s ease, background-color 0.3s ease;
+    }
+    .drop-zone.dragover {
+      border-color: #28a745;
+      background-color: #e6ffee;
+    }
+    .thumb {
+      max-height: 200px;
+      margin: 10px 0;
+    }
+    .log-box {
+      background-color: #f1f1f1;
+      padding: 15px;
+      border-radius: 8px;
+      max-height: 250px;
+      overflow-y: auto;
+      font-size: 0.9em;
+    }
+
+    /* === Processed Results panel === */
+    .panel-box{
+      background: rgba(245,245,245,.92);
+      border: 2px solid #e5e7eb;
+      border-radius: 14px;
+      padding: 18px;
+      box-shadow: 0 6px 20px rgba(0,0,0,.06);
+    }
+    .panel-title{
+      font-weight: 700;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: .5rem;
+    }
+    .thumb-grid{
+      display:grid;
+      grid-template-columns: repeat(auto-fill, minmax(160px,1fr));
+      gap:14px;
+      align-items:start;
+    }
+    .thumb-card{
+      background:#fff;
+      border:1px solid #e5e7eb;
+      border-radius:10px;
+      padding:10px;
+      text-align:center;
+      transition: transform .15s ease, box-shadow .15s ease;
+      text-decoration: none;
+      color: inherit;
+    }
+    .thumb-card:hover{
+      transform: translateY(-2px);
+      box-shadow:0 8px 18px rgba(0,0,0,.08);
+    }
+    .thumb-card img{
+      width:100%;
+      height:auto;
+      border-radius:6px;
+    }
+    .thumb-card .meta{
+      font-size:.85rem;
+      margin-top:6px;
+      color:#6b7280;
+      word-break:break-all;
+    }
+    .muted{ color:#9ca3af; }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <h2 class="mb-4 text-center">📥 Drop Images Here</h2>
+
+  <form action="/upload" method="POST" enctype="multipart/form-data" id="uploadForm">
+    <div id="dropZone" class="drop-zone mb-4">
+      <input type="file" name="images" id="fileInput" multiple style="display: none;">
+      <button type="button" class="btn btn-outline-primary" onclick="fileInput.click()">Select Files</button>
+      <p class="mt-2 mb-0">or drag and drop images into this area</p>
+      <div id="preview" class="mt-3"></div>
+    </div>
+
+    <div id="progressBox" class="mb-3" style="display:none;">
+      <h5 class="text-light">Processing...</h5>
+      <div class="progress mb-1">
+        <div id="progressBar" class="progress-bar progress-bar-striped progress-bar-animated" role="progressbar"
+             style="width: 0%">0%</div>
+      </div>
+      <ul id="progressSteps" class="text-white mb-2">
+        <li id="step-detect">🔍 Detecting bubbles...</li>
+        <li id="step-ocr">🧠 Reading text...</li>
+        <li id="step-translate">🌐 Translating...</li>
+        <li id="step-render">🎨 Drawing output...</li>
+      </ul>
+    </div>
+
+    <button type="submit" class="btn btn-success mb-4">Submit</button>
+  </form>
+
+  <!-- ===== Processed Results panel ===== -->
+  <div class="panel-box mb-5">
+    <div class="panel-title">🖼️ Processed Results</div>
+
+    {% if images and images|length %}
+      <div class="thumb-grid">
+        {% for img in images %}
+          <!-- Clicking the card downloads the file; the same URL is used for the thumbnail -->
+          <a class="thumb-card" href="{{ url_for('results_file', filename=img) }}" download>
+            <img src="{{ url_for('results_file', filename=img) }}" alt="Processed {{ img }}">
+            <div class="meta">{{ img }}</div>
+            <div class="meta">Click to download</div>
+          </a>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="muted mb-0">No results yet — upload an image and run the pipeline.</p>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Drag & drop preview -->
+<script>
+  const dropZone = document.getElementById('dropZone');
+  const fileInput = document.getElementById('fileInput');
+  const preview = document.getElementById('preview');
+
+  dropZone.addEventListener('dragover', e => {
+    e.preventDefault();
+    dropZone.classList.add('dragover');
+  });
+  dropZone.addEventListener('dragleave', () => {
+    dropZone.classList.remove('dragover');
+  });
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('dragover');
+
+    const files = e.dataTransfer.files;
+    fileInput.files = files;
+
+    preview.innerHTML = '';
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      if (!file.type.startsWith('image/')) continue;
+
+      const reader = new FileReader();
+      reader.onload = e => {
+        const img = document.createElement('img');
+        img.src = e.target.result;
+        img.classList.add('thumb', 'img-thumbnail', 'mr-2');
+        img.style.maxHeight = '150px';
+        preview.appendChild(img);
+      };
+      reader.readAsDataURL(file);
+    }
+  });
+</script>
+
+<!-- Progress animation (client-side fallback) -->
+<script>
+  document.getElementById("uploadForm").addEventListener("submit", function () {
+    document.getElementById("progressBox").style.display = "block";
+
+    const steps = [
+      { id: "step-detect", delay: 1000 },
+      { id: "step-ocr", delay: 1500 },
+      { id: "step-translate", delay: 1200 },
+      { id: "step-render", delay: 1000 }
+    ];
+
+    let progress = 0;
+    let stepIndex = 0;
+
+    function nextStep() {
+      if (stepIndex >= steps.length) return;
+      const step = steps[stepIndex];
+      setTimeout(() => {
+        document.getElementById(step.id).style.color = "#28a745";
+        progress += 25;
+        const bar = document.getElementById("progressBar");
+        bar.style.width = progress + "%";
+        bar.innerText = progress + "%";
+        stepIndex++;
+        nextStep();
+      }, step.delay);
+    }
+    nextStep();
+  });
+</script>
+
+<!-- Server-Sent Events progress (if your /progress_stream is implemented) -->
+<script>
+  const progressBox = document.getElementById("progressBox");
+  const progressBar = document.getElementById("progressBar");
+  const progressSteps = document.getElementById("progressSteps");
+
+  try {
+    const source = new EventSource("/progress_stream");
+    source.onmessage = function(event) {
+      const [msg, percent] = event.data.split("|");
+      progressBar.style.width = percent + "%";
+      progressBar.innerText = percent + "%";
+
+      const li = document.createElement("li");
+      li.textContent = msg;
+      progressSteps.appendChild(li);
+
+      if (percent === "100") {
+        source.close();
+      }
+    };
+    source.onerror = function() {
+      // If SSE not available (404), silently ignore and keep the client-side animation
+      source.close();
+    };
+  } catch (_e) { /* ignore */ }
+</script>
+
+</body>
+</html>

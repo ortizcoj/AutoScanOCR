@@ -1,0 +1,9 @@
+flask
+ultralytics>=8.0.0
+opencv-python>=4.8
+pillow
+numpy
+requests
+python-dotenv
+google-cloud-vision>=3.7
+torch ; platform_system != "Windows"  # or install via the CPU line above
